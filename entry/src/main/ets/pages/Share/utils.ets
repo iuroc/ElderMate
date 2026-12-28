@@ -19,27 +19,31 @@ export function readFile(path: string): ArrayBuffer {
 export async function uploadImage(uris: string[]): Promise<request.UploadTask> {
     const cacheDir = getContext().cacheDir
     const files: request.File[] = []
-    uris.forEach((uri, index) => {
-        /** 待复制的文件 */
-        const file = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY)
-        /** 复制到的文件名 */
-        const destName = index + extname(uri)
-        /** 复制到的文件路径 */
-        const destPath = cacheDir + '/' + destName
-        /** 复制到的文件 */
-        const destFile = fileIo.openSync(destPath, fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE)
-        // 复制文件到缓存目录
-        fileIo.copyFileSync(file.fd, destFile.fd)
-        fileIo.closeSync(file)
-        fileIo.closeSync(destFile)
-        // 增加上传文件配置项
-        files.push({
-            filename: index + extname(uri),
+    const images: string[] = uris.slice()
+    for (let index: number = 0; index < images.length; index++) {
+        const uri: string = images[index]
+        const ext: string = extname(uri)
+        const destName: string = index + ext
+        const destPath: string = cacheDir + '/' + destName
+        const file: fileIo.File = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY)
+        try {
+            const destFile: fileIo.File = await fileIo.open(destPath, fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE)
+            try {
+                await fileIo.copyFile(file.fd, destFile.fd)
+            } finally {
+                await fileIo.close(destFile)
+            }
+        } finally {
+            await fileIo.close(file)
+        }
+        const uploadFile: request.File = {
+            filename: destName,
             uri: 'internal://cache/' + destName,
-            type: extToMime(extname(uri))[0],
+            type: extToMime(ext)[0],
             name: 'file'
-        })
-    })
+        }
+        files.push(uploadFile)
+    }
     return request.uploadFile(getContext(), {
         url: apiOrigin + '/api/share/uploadImage',
         header: { token: await getLoginInfo() },
